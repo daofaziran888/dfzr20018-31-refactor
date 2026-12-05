@@ -75,3 +75,25 @@ npm run dev
 - 各模块的校验和状态流转位于对应的服务文件中。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 仓储准入预核与复检时段
+
+仓储管理的「关联检测报告」校验依据由 `app/services/warehouse.py` 的
+`report_admission_basis` 统一产出，草稿登记、提交确认与准入预核共用同一份判断，
+错误文案与优先顺序保持原样；报告只按登记编号识别，内容相同编号不同不合并资格。
+
+| 接口 | 说明 |
+| --- | --- |
+| `POST /api/warehouse/precheck` | 准入预核：表单与登记一致，只留校验依据快照，不产生入库记录；可选 `slot_date`/`slot_name` 预约复检时段（缺省为当天最后一个时段） |
+| `GET /api/warehouse/prechecks?batch=&report=` | 回查旧预核（按批次或报告编号过滤） |
+| `GET /api/warehouse/prechecks/{预核编号}` | 预核详情：校验依据、时段去向、后续实际返回 |
+| `GET /api/warehouse/recheck_slots?day=` | 当天复检时段表及实际归属（质检页面同样可读） |
+| `GET /api/quality_test/{id}/withdrawal_impact` | 撤回影响回查：关联预核、受影响待办、时段归属 |
+
+联动规则：
+
+- 预核不产生入库记录；旧登记/动作入口的表单与错误先后不变，`values` 里可附
+  可选的 `预核编号` 用于回查（非必填），续办时仍按报告当前状态实时校验。
+- 复检时段按日期独占预约，已被预约时返回当前归属，不会重复承诺给另一批。
+- 质检撤回检测报告时，撤回备注（`remark`）含「补检」则该报告预核持有的时段保留，
+  否则时段释放，批次须与其他待检批次一起重新预约。

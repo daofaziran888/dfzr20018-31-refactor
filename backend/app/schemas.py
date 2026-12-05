@@ -29,3 +29,16 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+
+
+class PrecheckPayload(BaseModel):
+    """仓储准入预核请求：表单与登记一致，复检时段可选。"""
+    values: dict[str, Any] = Field(default_factory=dict)
+    slot_date: str | None = None
+    slot_name: str | None = None
+
+
+class PrecheckResult(BaseModel):
+    ok: bool
+    message: str
+    precheck: dict[str, Any] | None = None

@@ -45,3 +45,46 @@ export type CrossModuleResult = {
   items: EntryRow[]
   count: number
 }
+
+/** 仓储准入预核记录：校验依据、复检时段与后续实际返回可相互回查。 */
+export type WarehousePrecheck = {
+  预核编号: string
+  模块: string
+  批次编号: string | null
+  关联检测报告: string | null
+  提交内容: Record<string, unknown>
+  校验依据: Record<string, unknown>
+  错误: string[]
+  准入结论: string
+  登记口径回执: string
+  复检日期: string | null
+  复检时段: string | null
+  时段状态: string
+  时段提示: string
+  后续记录: Record<string, unknown>[]
+  登记时间: string
+}
+
+export type PrecheckResult = {
+  ok: boolean
+  message: string
+  precheck: WarehousePrecheck | null
+}
+
+export type RecheckSlot = {
+  日期: string
+  时段: string
+  状态: string
+  持有预核: string | null
+  批次编号: string | null
+  关联检测报告: string | null
+  备注: string
+  更新时间: string | null
+}
+
+export type WithdrawalImpact = {
+  report: EntryRow
+  prechecks: WarehousePrecheck[]
+  affected_todos: EntryRow[]
+  slots: RecheckSlot[]
+}

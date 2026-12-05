@@ -53,28 +53,9 @@ class BaseModuleService:
             return self._create_entry(values)
 
     def _create_entry(self, values: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
-        missing = [
-            field for field in self.REQUIRED_FIELDS
-            if not str(values.get(field) or "").strip()
-        ]
-        if missing:
-            return None, missing
-
-        # Cross-module reference validation (existence check)
-        ref_errors = store.validate_cross_ref(self.MODULE, values)
-        if ref_errors:
-            return None, [f"跨模块引用校验失败: {'; '.join(ref_errors)}"]
-
-        # Domain-specific business validation (hook for subclasses)
-        biz_errors = self._validate_entry(values)
-        if biz_errors:
-            return None, biz_errors
-
-        # Cascade integrity check (upstream status validation)
-        from app.chain import validate_cascade
-        cascade_errors = validate_cascade(self.MODULE, values)
-        if cascade_errors:
-            return None, [f"上游依赖校验失败: {'; '.join(cascade_errors)}"]
+        errors = self._validate_all(values)
+        if errors:
+            return None, errors
 
         rows = store.rows(self.MODULE)
         entry = {"id": max((int(row.get("id", 0)) for row in rows), default=0) + 1}
@@ -89,11 +70,44 @@ class BaseModuleService:
         rows.append(entry)
         return entry, []
 
+    def _validate_all(self, values: dict[str, Any]) -> list[str]:
+        """登记准入的完整校验管线，错误优先顺序固定：
+
+        必填字段 → 跨模块引用 → 领域校验 → 上游级联。
+        与草稿登记共用同一顺序，预核等场景复用时不得改变先后。
+        """
+        missing = [
+            field for field in self.REQUIRED_FIELDS
+            if not str(values.get(field) or "").strip()
+        ]
+        if missing:
+            return missing
+
+        # Cross-module reference validation (existence check)
+        ref_errors = store.validate_cross_ref(self.MODULE, values)
+        if ref_errors:
+            return [f"跨模块引用校验失败: {'; '.join(ref_errors)}"]
+
+        # Domain-specific business validation (hook for subclasses)
+        biz_errors = self._validate_entry(values)
+        if biz_errors:
+            return biz_errors
+
+        # Cascade integrity check (upstream status validation)
+        from app.chain import validate_cascade
+        cascade_errors = validate_cascade(self.MODULE, values)
+        if cascade_errors:
+            return [f"上游依赖校验失败: {'; '.join(cascade_errors)}"]
+        return []
+
     def _validate_entry(self, values: dict[str, Any]) -> list[str]:
         """Hook for domain-specific business validation. Override in subclasses."""
         return []
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def run_action(
+        self, entry_id: int, action: str, remark: str | None = None
+    ) -> tuple[dict[str, Any] | None, str]:
+        # remark 供子类在动作成功后做联动（如撤回时处理关联时段），基类不使用。
         with store.edit(self.MODULE):
             return self._run_action(entry_id, action)
 
